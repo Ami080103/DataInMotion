@@ -1,0 +1,77 @@
+name: a2
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "127.0.0.1:27018:27017"   # for Compass / mongosh on the host only
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet -u $$MONGO_INITDB_ROOT_USERNAME -p $$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok' | grep -q 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  api:
+    build: ./services/api
+    image: a2-api:1.0
+    restart: unless-stopped
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-weather}
+      API_KEY: ${API_KEY}
+      ROOT_PATH: /api
+    expose:
+      - "8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  analyzer:
+    build: ./services/analyzer
+    image: a2-analyzer:1.0
+    restart: unless-stopped
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-weather}
+      ROOT_PATH: /analytics
+    expose:
+      - "8001"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"                 # the only public entry point
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+      - analyzer
+
+  # Batch job, not started by `docker compose up`.
+  # Run with: docker compose --profile batch run --rm pig
+  pig:
+    build: ./pig
+    image: a2-pig:1.0
+    profiles: ["batch"]
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      MONGO_DB: ${MONGO_DB:-weather}
+    volumes:
+      - ./pig/work:/work
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo_data:

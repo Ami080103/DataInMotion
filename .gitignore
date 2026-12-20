@@ -1,0 +1,6 @@
+.env
+pig/work/
+__pycache__/
+*.pyc
+.venv/
+k8s/secret.yaml

@@ -1,0 +1,27 @@
+# Batch job: MongoDB -> Pig (local mode) -> MongoDB.
+# Run:  kubectl apply -f k8s/06-pig-job.yaml
+# Re-run: kubectl delete job pig -n a2 ; kubectl apply -f k8s/06-pig-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pig
+  namespace: a2
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: pig
+          image: a2-pig:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MONGO_URI
+              valueFrom: {secretKeyRef: {name: app-secrets, key: MONGO_URI}}
+            - name: MONGO_DB
+              valueFrom: {secretKeyRef: {name: app-secrets, key: MONGO_DB}}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+      volumes:
+        - name: work
+          emptyDir: {}
